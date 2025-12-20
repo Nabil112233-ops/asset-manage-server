@@ -45,7 +45,7 @@ async function run() {
         const database = client.db('asset-verse')
         const packages = database.collection('packages')
         const usersCollection = database.collection('users')
-        const assetCollection = database.collection('assets')
+        const assetsCollection = database.collection('assets')
 
         app.get('/packages', async (req, res) => {
             const result = await packages.find().toArray()
@@ -92,6 +92,12 @@ async function run() {
             res.send(result);
         });
 
+        app.get('/assets/:email', verifyToken, async (req, res) => {
+            const email = req.params.email;
+            const query = { hrEmail: email };
+            const result = await assetsCollection.find(query).toArray();
+            res.send(result);
+        });
 
     } finally {
         // Ensures that the client will close when you finish/error
