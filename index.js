@@ -71,6 +71,12 @@ async function run() {
             res.send(result);
         });
 
+        app.post('/asset-requests', verifyToken, async (req, res) => {
+            const request = req.body;
+            const result = await requestsCollection.insertOne(request);
+            res.send(result);
+        });
+
         app.post("/jwt", async (req, res) => {
             const user = req.body;
             const token = jwt.sign({ email: user.email }, process.env.JWT_SECRET, {
@@ -137,6 +143,23 @@ async function run() {
             };
             const result = await assetsCollection.updateOne(filter, updateDoc);
             res.send(result);
+        });
+
+        app.patch('/return-asset/:id', verifyToken, async (req, res) => {
+            const requestId = req.params.id;
+            const { assetId } = req.body;
+
+            await requestsCollection.updateOne(
+                { _id: new ObjectId(requestId) },
+                { $set: { status: 'returned' } }
+            );
+            
+            await assetsCollection.updateOne(
+                { _id: new ObjectId(assetId) },
+                { $inc: { quantity: 1 } }
+            );
+
+            res.send({ success: true });
         });
 
         app.patch('/approve-request/:id', verifyToken, async (req, res) => {
