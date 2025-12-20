@@ -99,6 +99,28 @@ async function run() {
             res.send(result);
         });
 
+        app.delete('/assets/:id', verifyToken, async (req, res) => {
+            const id = req.params.id;
+            const query = { _id: new ObjectId(id) };
+            const result = await assetsCollection.deleteOne(query);
+            res.send(result);
+        });
+
+        app.put('/assets/:id', verifyToken, async (req, res) => {
+            const id = req.params.id;
+            const filter = { _id: new ObjectId(id) };
+            const updatedAsset = req.body;
+            const updateDoc = {
+                $set: {
+                    productName: updatedAsset.productName,
+                    productType: updatedAsset.productType,
+                    quantity: updatedAsset.quantity,
+                },
+            };
+            const result = await assetsCollection.updateOne(filter, updateDoc);
+            res.send(result);
+        });
+
     } finally {
         // Ensures that the client will close when you finish/error
         // await client.close();
