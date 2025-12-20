@@ -59,6 +59,13 @@ async function run() {
             res.send(result);
         });
 
+        app.get('/user-profile/:email', verifyToken, async (req, res) => {
+            const email = req.params.email;
+            const query = { email: email };
+            const user = await usersCollection.findOne(query);
+            res.send(user);
+        });
+
         app.get('/hr-requests/:email', verifyToken, async (req, res) => {
             const email = req.params.email;
             const result = await requestsCollection.find({ hrEmail: email }).toArray();
@@ -162,7 +169,14 @@ async function run() {
             }
         });
 
-        
+        app.patch('/upgrade-package', verifyToken, async (req, res) => {
+            const { email, newLimit } = req.body;
+            const result = await usersCollection.updateOne(
+                { email: email },
+                { $set: { packageLimit: newLimit } }
+            );
+            res.send(result);
+        });
 
         app.patch('/reject-request/:id', verifyToken, async (req, res) => {
             const requestId = req.params.id;
