@@ -46,6 +46,8 @@ async function run() {
         const packages = database.collection('packages')
         const usersCollection = database.collection('users')
         const assetsCollection = database.collection('assets')
+        const requestsCollection = database.collection('requests');
+        const affiliationsCollection = database.collection('employeeAffiliations');
 
         app.get('/packages', async (req, res) => {
             const result = await packages.find().toArray()
@@ -60,6 +62,12 @@ async function run() {
         app.get('/hr-requests/:email', verifyToken, async (req, res) => {
             const email = req.params.email;
             const result = await requestsCollection.find({ hrEmail: email }).toArray();
+            res.send(result);
+        });
+
+        app.get('/my-assets/:email', verifyToken, async (req, res) => {
+            const email = req.params.email;
+            const result = await requestsCollection.find({ requesterEmail: email }).toArray();
             res.send(result);
         });
 
