@@ -72,6 +72,23 @@ async function run() {
             res.send(result);
         });
 
+        app.get('/my-team/:email', verifyToken, async (req, res) => {
+            const email = req.params.email;
+
+            const affiliation = await affiliationsCollection.findOne({ employeeEmail: email });
+
+            if (!affiliation) {
+                return res.send({ noCompany: true });
+            }
+
+            const teamAffiliations = await affiliationsCollection.find({ hrEmail: affiliation.hrEmail }).toArray();
+            const teamEmails = teamAffiliations.map(a => a.employeeEmail);
+
+            const teamMembers = await usersCollection.find({ email: { $in: teamEmails } }).toArray();
+
+            res.send({ teamMembers, companyName: affiliation.companyName });
+        });
+
         app.get('/my-assets/:email', verifyToken, async (req, res) => {
             const email = req.params.email;
             const result = await requestsCollection.find({ requesterEmail: email }).toArray();
