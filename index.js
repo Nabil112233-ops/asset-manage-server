@@ -57,6 +57,12 @@ async function run() {
             res.send(result);
         });
 
+        app.get('/hr-requests/:email', verifyToken, async (req, res) => {
+            const email = req.params.email;
+            const result = await requestsCollection.find({ hrEmail: email }).toArray();
+            res.send(result);
+        });
+
         app.post("/jwt", async (req, res) => {
             const user = req.body;
             const token = jwt.sign({ email: user.email }, process.env.JWT_SECRET, {
@@ -123,6 +129,55 @@ async function run() {
             };
             const result = await assetsCollection.updateOne(filter, updateDoc);
             res.send(result);
+        });
+
+        app.patch('/approve-request/:id', verifyToken, async (req, res) => {
+            const requestId = req.params.id;
+            const { assetId, employeeEmail, hrEmail, companyName } = req.body;
+
+            // Check Package Limit
+            const hr = await usersCollection.findOne({ email: hrEmail });
+
+            // Employee afilieated check
+            const isAffiliated = await affiliationsCollection.findOne({
+                employeeEmail: employeeEmail,
+                hrEmail: hrEmail
+            });
+
+            // If employee is new and limit is finished
+            if (!isAffiliated && hr.currentEmployees >= hr.packageLimit) {
+                return res.send({ success: false, message: "Package limit reached! Please upgrade." });
+            }
+
+            // Decrase asset quantity
+            const assetUpdate = await assetsCollection.updateOne(
+                { _id: new ObjectId(assetId) },
+                { $inc: { quantity: -1 } }
+            );
+
+            // Update request status
+            const requestUpdate = await requestsCollection.updateOne(
+                { _id: new ObjectId(requestId) },
+                { $set: { status: 'approved', approvalDate: new Date().toISOString() } }
+            );
+
+            // If employee is new so that afiliation create and incrase hr-count
+            if (!isAffiliated) {
+                await affiliationsCollection.insertOne({
+                    employeeEmail,
+                    hrEmail,
+                    companyName,
+                    affiliationDate: new Date().toISOString(),
+                    status: 'active'
+                });
+
+                await usersCollection.updateOne(
+                    { email: hrEmail },
+                    { $inc: { currentEmployees: 1 } }
+                );
+            }
+
+            res.send({ success: true });
         });
 
     } finally {
