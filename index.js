@@ -109,6 +109,21 @@ async function run() {
             res.send({ role: user?.role });
         });
 
+        app.get('/my-employees/:email', verifyToken, async (req, res) => {
+            const email = req.params.email;
+            const result = await affiliationsCollection.find({ hrEmail: email }).toArray();
+
+            const employeeEmails = result.map(aff => aff.employeeEmail);
+            const users = await usersCollection.find({ email: { $in: employeeEmails } }).toArray();
+
+            const combinedData = result.map(aff => {
+                const userDetail = users.find(u => u.email === aff.employeeEmail);
+                return { ...aff, photo: userDetail?.photo, name: userDetail?.name || 'Unknown' };
+            });
+
+            res.send(combinedData);
+        });
+
         app.post('/assets', verifyToken, async (req, res) => {
             const asset = req.body;
             asset.availableQuantity = asset.quantity;
@@ -127,6 +142,35 @@ async function run() {
             const id = req.params.id;
             const query = { _id: new ObjectId(id) };
             const result = await assetsCollection.deleteOne(query);
+            res.send(result);
+        });
+
+        app.delete('/remove-employee/:id', verifyToken, async (req, res) => {
+            const id = req.params.id;
+            const { hrEmail } = req.query;
+
+            const deleteResult = await affiliationsCollection.deleteOne({ _id: new ObjectId(id) });
+
+            if (deleteResult.deletedCount > 0) {
+                await usersCollection.updateOne(
+                    { email: hrEmail },
+                    { $inc: { currentEmployees: -1 } }
+                );
+                res.send({ success: true });
+            } else {
+                res.status(404).send({ message: "Employee not found" });
+            }
+        });
+
+        
+
+        app.patch('/reject-request/:id', verifyToken, async (req, res) => {
+            const requestId = req.params.id;
+            const filter = { _id: new ObjectId(requestId) };
+            const updateDoc = {
+                $set: { status: 'rejected' },
+            };
+            const result = await requestsCollection.updateOne(filter, updateDoc);
             res.send(result);
         });
 
@@ -153,7 +197,7 @@ async function run() {
                 { _id: new ObjectId(requestId) },
                 { $set: { status: 'returned' } }
             );
-            
+
             await assetsCollection.updateOne(
                 { _id: new ObjectId(assetId) },
                 { $inc: { quantity: 1 } }
