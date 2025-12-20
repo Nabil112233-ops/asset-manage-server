@@ -1,5 +1,5 @@
 require('dotenv').config();
-const { MongoClient, ServerApiVersion } = require('mongodb');
+const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const express = require('express')
 const cors = require('cors')
 const jwt = require('jsonwebtoken');
@@ -52,6 +52,10 @@ async function run() {
             res.send(result)
         })
 
+        app.get('/all-available-assets', verifyToken, async (req, res) => {
+            const result = await assetsCollection.find({ quantity: { $gt: 0 } }).toArray();
+            res.send(result);
+        });
 
         app.post("/jwt", async (req, res) => {
             const user = req.body;
