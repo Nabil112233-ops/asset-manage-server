@@ -2,6 +2,7 @@ require('dotenv').config();
 const { MongoClient, ServerApiVersion } = require('mongodb');
 const express = require('express')
 const cors = require('cors')
+const jwt = require('jsonwebtoken');
 const app = express()
 const port = process.env.PORT || 5000
 
@@ -9,6 +10,18 @@ const port = process.env.PORT || 5000
 //middileware
 app.use(cors());
 app.use(express.json())
+
+const verifyToken = (req, res, next) => {
+    const authHeader = req.headers.authorization;
+    if (!authHeader) return res.status(401).send({ message: "Unauthorized" });
+
+    const token = authHeader.split(" ")[1];
+    jwt.verify(token, process.env.JWT_SECRET, (err, decoded) => {
+        if (err) return res.status(403).send({ message: "Forbidden" });
+        req.decoded = decoded;
+        next();
+    });
+};
 
 const uri = process.env.MONGO_URI;
 
@@ -31,11 +44,53 @@ async function run() {
 
         const database = client.db('asset-verse')
         const packages = database.collection('packages')
+        const usersCollection = database.collection('users')
+        const assetCollection = database.collection('assets')
 
         app.get('/packages', async (req, res) => {
             const result = await packages.find().toArray()
             res.send(result)
         })
+
+
+        app.post("/jwt", async (req, res) => {
+            const user = req.body;
+            const token = jwt.sign({ email: user.email }, process.env.JWT_SECRET, {
+                expiresIn: "7d",
+            });
+            res.send({ token });
+        });
+
+        app.post("/users/hr", async (req, res) => {
+            const hr = req.body;
+            const exists = await usersCollection.findOne({ email: hr.email });
+            if (exists) return res.send({ message: "HR already exists" });
+
+            const result = await usersCollection.insertOne(hr);
+            res.send(result);
+        });
+
+        app.post("/users/employee", async (req, res) => {
+            const employee = req.body;
+            const exists = await usersCollection.findOne({ email: employee.email });
+            if (exists) return res.send({ message: "Employee already exists" });
+
+            const result = await usersCollection.insertOne(employee);
+            res.send(result);
+        });
+
+        app.get("/users/role/:email", verifyToken, async (req, res) => {
+            const email = req.params.email;
+            const user = await usersCollection.findOne({ email });
+            res.send({ role: user?.role });
+        });
+
+        app.post('/assets', verifyToken, async (req, res) => {
+            const asset = req.body;
+            asset.availableQuantity = asset.quantity;
+            const result = await assetsCollection.insertOne(asset);
+            res.send(result);
+        });
 
 
     } finally {
