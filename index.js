@@ -184,6 +184,26 @@ async function run() {
             res.send(result);
         });
 
+        app.patch('/return-asset/:id', verifyToken, async (req, res) => {
+            const requestId = req.params.id;
+            const { assetId } = req.body;
+
+            const requestUpdate = await requestsCollection.updateOne(
+                { _id: new ObjectId(requestId) },
+                { $set: { status: 'returned', returnDate: new Date().toISOString() } }
+            );
+
+            if (requestUpdate.modifiedCount > 0) {
+                await assetsCollection.updateOne(
+                    { _id: new ObjectId(assetId) },
+                    { $inc: { quantity: 1 } }
+                );
+                res.send({ success: true });
+            } else {
+                res.status(400).send({ message: "Failed to return asset" });
+            }
+        });
+
         app.delete('/remove-employee/:id', verifyToken, async (req, res) => {
             const id = req.params.id;
             const { hrEmail } = req.query;
