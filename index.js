@@ -169,6 +169,21 @@ async function run() {
             res.send(result);
         });
 
+        app.patch('/update-profile/:email', verifyToken, async (req, res) => {
+            const email = req.params.email;
+            const { name, dob, photo } = req.body;
+            const filter = { email: email };
+            const updateDoc = {
+                $set: {
+                    name: name,
+                    dob: dob,
+                    photo: photo
+                },
+            };
+            const result = await usersCollection.updateOne(filter, updateDoc);
+            res.send(result);
+        });
+
         app.delete('/remove-employee/:id', verifyToken, async (req, res) => {
             const id = req.params.id;
             const { hrEmail } = req.query;
