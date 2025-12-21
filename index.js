@@ -41,7 +41,7 @@ const client = new MongoClient(uri, {
     }
 });
 
-// Database Collections
+// Database Collections (Globally for Vercel efficiency)
 const database = client.db('asset-verse');
 const packagesCollection = database.collection('packages');
 const usersCollection = database.collection('users');
@@ -51,26 +51,21 @@ const affiliationsCollection = database.collection('employeeAffiliations');
 
 async function run() {
     try {
-        // Connect the client to the server
-        // await client.connect();
-        console.log("Successfully connected to MongoDB!");
+        // await client.connect(); // Vercel optimization: only connect when needed
+        console.log("MongoDB connection attempt successful!");
     } catch (error) {
         console.error("MongoDB Connection Error:", error);
     }
 }
 run().catch(console.dir);
 
-// --- API Routes (Outside of run function for Vercel) ---
+// --- API Routes ---
 
 app.get('/', (req, res) => {
     res.send('AssetVerse Server is running properly!');
 });
 
-app.get('/packages', async (req, res) => {
-    const result = await packagesCollection.find().toArray();
-    res.send(result);
-});
-
+// 1. JWT & Users Role
 app.post("/jwt", async (req, res) => {
     const user = req.body;
     const token = jwt.sign({ email: user.email }, process.env.JWT_SECRET, {
@@ -79,17 +74,13 @@ app.post("/jwt", async (req, res) => {
     res.send({ token });
 });
 
-app.get('/user-profile/:email', verifyToken, async (req, res) => {
+app.get("/users/role/:email", verifyToken, async (req, res) => {
     const email = req.params.email;
     const user = await usersCollection.findOne({ email });
-    res.send(user);
+    res.send({ role: user?.role });
 });
 
-app.get('/all-available-assets', verifyToken, async (req, res) => {
-    const result = await assetsCollection.find({ quantity: { $gt: 0 } }).toArray();
-    res.send(result);
-});
-
+// 2. User Registration & Profile
 app.post("/users/hr", async (req, res) => {
     const hr = req.body;
     const exists = await usersCollection.findOne({ email: hr.email });
@@ -106,12 +97,60 @@ app.post("/users/employee", async (req, res) => {
     res.send(result);
 });
 
-app.get("/users/role/:email", verifyToken, async (req, res) => {
+app.get('/user-profile/:email', verifyToken, async (req, res) => {
     const email = req.params.email;
     const user = await usersCollection.findOne({ email });
-    res.send({ role: user?.role });
+    res.send(user);
 });
 
+app.patch('/update-profile/:email', verifyToken, async (req, res) => {
+    const email = req.params.email;
+    const { name, dob, photo } = req.body;
+    const result = await usersCollection.updateOne(
+        { email },
+        { $set: { name, dob, photo } }
+    );
+    res.send(result);
+});
+
+app.patch('/update-hr-profile/:email', verifyToken, async (req, res) => {
+    const email = req.params.email;
+    const { name, companyName, companyLogo } = req.body;
+    const result = await usersCollection.updateOne(
+        { email },
+        { $set: { name, companyName, companyLogo } }
+    );
+    res.send(result);
+});
+
+// 3. Package & Payment
+app.get('/packages', async (req, res) => {
+    const result = await packagesCollection.find().toArray();
+    res.send(result);
+});
+
+app.post('/create-payment-intent', verifyToken, async (req, res) => {
+    const { price } = req.body;
+    const amount = parseInt(price * 100);
+    const paymentIntent = await stripe.paymentIntents.create({
+        amount, currency: 'usd', payment_method_types: ['card']
+    });
+    res.send({ clientSecret: paymentIntent.client_secret });
+});
+
+app.patch('/upgrade-package', verifyToken, async (req, res) => {
+    const { email, newLimit } = req.body;
+    const result = await usersCollection.updateOne({ email }, { $set: { packageLimit: newLimit } });
+    res.send(result);
+});
+
+app.patch('/update-package-after-payment', verifyToken, async (req, res) => {
+    const { email, newLimit } = req.body;
+    const result = await usersCollection.updateOne({ email }, { $set: { packageLimit: newLimit } });
+    res.send(result);
+});
+
+// 4. Asset Management (HR)
 app.get('/assets/:email', verifyToken, async (req, res) => {
     const result = await assetsCollection.find({ hrEmail: req.params.email }).toArray();
     res.send(result);
@@ -124,11 +163,44 @@ app.post('/assets', verifyToken, async (req, res) => {
     res.send(result);
 });
 
+app.put('/assets/:id', verifyToken, async (req, res) => {
+    const id = req.params.id;
+    const updatedAsset = req.body;
+    const result = await assetsCollection.updateOne(
+        { _id: new ObjectId(id) },
+        { $set: { productName: updatedAsset.productName, productType: updatedAsset.productType, quantity: updatedAsset.quantity } }
+    );
+    res.send(result);
+});
+
 app.delete('/assets/:id', verifyToken, async (req, res) => {
     const result = await assetsCollection.deleteOne({ _id: new ObjectId(req.params.id) });
     res.send(result);
 });
 
+// 5. Employee Requests & Management
+app.get('/all-available-assets', verifyToken, async (req, res) => {
+    const result = await assetsCollection.find({ quantity: { $gt: 0 } }).toArray();
+    res.send(result);
+});
+
+app.post('/asset-requests', verifyToken, async (req, res) => {
+    const request = req.body;
+    const result = await requestsCollection.insertOne(request);
+    res.send(result);
+});
+
+app.get('/my-assets/:email', verifyToken, async (req, res) => {
+    const result = await requestsCollection.find({ requesterEmail: req.params.email }).toArray();
+    res.send(result);
+});
+
+app.get('/hr-requests/:email', verifyToken, async (req, res) => {
+    const result = await requestsCollection.find({ hrEmail: req.params.email }).toArray();
+    res.send(result);
+});
+
+// 6. Approval, Rejection & Return
 app.patch('/approve-request/:id', verifyToken, async (req, res) => {
     const requestId = req.params.id;
     const { assetId, employeeEmail, hrEmail, companyName } = req.body;
@@ -152,19 +224,64 @@ app.patch('/approve-request/:id', verifyToken, async (req, res) => {
     res.send({ success: true });
 });
 
-app.post('/create-payment-intent', verifyToken, async (req, res) => {
-    const { price } = req.body;
-    const amount = parseInt(price * 100);
-    const paymentIntent = await stripe.paymentIntents.create({
-        amount, currency: 'usd', payment_method_types: ['card']
-    });
-    res.send({ clientSecret: paymentIntent.client_secret });
+app.patch('/reject-request/:id', verifyToken, async (req, res) => {
+    const result = await requestsCollection.updateOne(
+        { _id: new ObjectId(req.params.id) },
+        { $set: { status: 'rejected' } }
+    );
+    res.send(result);
 });
 
-app.patch('/upgrade-package', verifyToken, async (req, res) => {
-    const { email, newLimit } = req.body;
-    const result = await usersCollection.updateOne({ email }, { $set: { packageLimit: newLimit } });
-    res.send(result);
+app.patch('/return-asset/:id', verifyToken, async (req, res) => {
+    const requestId = req.params.id;
+    const { assetId } = req.body;
+    const requestUpdate = await requestsCollection.updateOne(
+        { _id: new ObjectId(requestId) },
+        { $set: { status: 'returned', returnDate: new Date().toISOString() } }
+    );
+    if (requestUpdate.modifiedCount > 0) {
+        await assetsCollection.updateOne({ _id: new ObjectId(assetId) }, { $inc: { quantity: 1 } });
+        res.send({ success: true });
+    } else {
+        res.status(400).send({ message: "Failed to return asset" });
+    }
+});
+
+// 7. Team & Employee Management
+app.get('/my-employees/:email', verifyToken, async (req, res) => {
+    const email = req.params.email;
+    const affiliations = await affiliationsCollection.find({ hrEmail: email }).toArray();
+    const employeeEmails = affiliations.map(aff => aff.employeeEmail);
+    const users = await usersCollection.find({ email: { $in: employeeEmails } }).toArray();
+
+    const combinedData = affiliations.map(aff => {
+        const userDetail = users.find(u => u.email === aff.employeeEmail);
+        return { ...aff, photo: userDetail?.photo, name: userDetail?.name || 'Unknown' };
+    });
+    res.send(combinedData);
+});
+
+app.get('/my-team/:email', verifyToken, async (req, res) => {
+    const email = req.params.email;
+    const affiliation = await affiliationsCollection.findOne({ employeeEmail: email });
+    if (!affiliation) return res.send({ noCompany: true });
+
+    const teamAffiliations = await affiliationsCollection.find({ hrEmail: affiliation.hrEmail }).toArray();
+    const teamEmails = teamAffiliations.map(a => a.employeeEmail);
+    const teamMembers = await usersCollection.find({ email: { $in: teamEmails } }).toArray();
+    res.send({ teamMembers, companyName: affiliation.companyName });
+});
+
+app.delete('/remove-employee/:id', verifyToken, async (req, res) => {
+    const id = req.params.id;
+    const { hrEmail } = req.query;
+    const deleteResult = await affiliationsCollection.deleteOne({ _id: new ObjectId(id) });
+    if (deleteResult.deletedCount > 0) {
+        await usersCollection.updateOne({ email: hrEmail }, { $inc: { currentEmployees: -1 } });
+        res.send({ success: true });
+    } else {
+        res.status(404).send({ message: "Employee not found" });
+    }
 });
 
 // Server Listen
