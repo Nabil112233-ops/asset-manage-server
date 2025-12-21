@@ -1,4 +1,5 @@
 require('dotenv').config();
+const stripe = require('stripe')(process.env.STRIPE_SECRET_KEY);
 const { MongoClient, ServerApiVersion, ObjectId } = require('mongodb');
 const express = require('express')
 const cors = require('cors')
@@ -146,6 +147,30 @@ async function run() {
             });
 
             res.send(combinedData);
+        });
+
+        // Payment 
+        app.post('/create-payment-intent', verifyToken, async (req, res) => {
+            const { price } = req.body;
+            const amount = parseInt(price * 100);
+
+            const paymentIntent = await stripe.paymentIntents.create({
+                amount: amount,
+                currency: 'usd',
+                payment_method_types: ['card']
+            });
+
+            res.send({ clientSecret: paymentIntent.client_secret });
+        });
+
+        // Update package after payment
+        app.patch('/update-package-after-payment', verifyToken, async (req, res) => {
+            const { email, newLimit } = req.body;
+            const result = await usersCollection.updateOne(
+                { email: email },
+                { $set: { packageLimit: newLimit } }
+            );
+            res.send(result);
         });
 
         app.post('/assets', verifyToken, async (req, res) => {
